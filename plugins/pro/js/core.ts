@@ -6,6 +6,8 @@ export const REVOKE_CHANNEL = '1015956827319582740'
 export const VIP_GAMEPASS = 163049696
 export const MIN_SCORE = 5
 export const HISTORY = 800
+export const ALIST_CHANNEL = '1006188548128526517'
+export const ALIST_HISTORY = 3000
 export const RT_EMOJI = '<:RT:1259607419357761597>'
 
 export type Cat = 'Praças' | 'Graduados' | 'Oficiais' | 'Generalato' | 'Alto Escalão'
@@ -320,4 +322,28 @@ export function buildReport(c: ReportCtx): string {
         q('─────── ▼COMPROVAÇÃO▼ ───────'),
     )
     return out.join('\n')
+}
+
+// ───────────────────────── alistamentos (Graduados) ─────────────────────────
+
+/** Cota de alistamentos da patente atual (só Graduados com número; Cadete e demais: null). */
+export function alistQuota(tag: string, vip: boolean): number | null {
+    const r = RANKS[rankIndex(tag)]
+    if (!r || r.cat !== 'Graduados' || r.a === undefined) return null
+    return vip && r.va !== undefined ? r.va : r.a
+}
+
+/**
+ * Conta relatórios de alistamento em que o RESPONSÁVEL é uma das contas Discord
+ * (auxiliar não conta; aprovando ou não) desde `since`.
+ */
+export function countAlistamentos(messages: Msg[], discordIds: string[], since: number): number {
+    const ids = new Set(discordIds)
+    let n = 0
+    for (const m of messages) {
+        const mm = m.content.match(/Respons[aá]vel[:*\s]*<@!?(\d+)>/i)
+        if (!mm || !ids.has(mm[1])) continue
+        if ((reportDate(m.content) ?? m.timestamp) >= since) n++
+    }
+    return n
 }
