@@ -1,4 +1,4 @@
-name: Build JJS plugin
+name: Build plugins
 on:
   push:
   workflow_dispatch:
@@ -9,15 +9,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install
-      - run: bun run build jjs
-      - name: Package zip (manifest.json + index.js na raiz)
+      - run: bun run build
+      - name: Package zips (manifest.json + index.js na raiz)
         run: |
-          mkdir -p out
-          cp plugins/jjs/manifest.json out/
-          cp plugins/jjs/build/js/index.js out/
-          cd out && zip -r ../ibnaltayyib.jjs@1.0.0.zip manifest.json index.js
+          set -e
+          mkdir -p dist
+          for d in plugins/*/; do
+            n=$(basename "$d")
+            [ -f "$d/build/js/index.js" ] || { echo "sem bundle em $n"; continue; }
+            id=$(jq -r .id "$d/manifest.json"); v=$(jq -r .version "$d/manifest.json")
+            mkdir -p "tmp/$n"
+            cp "$d/manifest.json" "tmp/$n/"
+            cp "$d/build/js/index.js" "tmp/$n/"
+            (cd "tmp/$n" && zip -r "../../dist/$id@$v.zip" manifest.json index.js)
+          done
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: jjs-plugin
-          path: ibnaltayyib.jjs@1.0.0.zip
-          
+          name: plugins
+          path: dist/*.zip
