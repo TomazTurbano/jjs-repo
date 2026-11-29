@@ -15,6 +15,7 @@ import {
     fmtTime,
     findOldNick,
     findPromotion,
+    mentionInfo,
     nextRank,
     parseCommand,
     rankIndex,
@@ -102,11 +103,15 @@ export default plugin({
             const out: Msg[] = []
             let before: string | undefined
             while (out.length < HISTORY) {
-                const page: Any[] = await dget(`/channels/${channelId}/messages`, {
+                let page: Any = await dget(`/channels/${channelId}/messages`, {
                     limit: 100,
                     ...(before ? { before } : {}),
                 })
-                if (!Array.isArray(page) || !page.length) break
+                if (typeof page === 'string') page = JSON.parse(page)
+                if (!Array.isArray(page)) {
+                    throw new Error(`resposta inesperada do Discord: ${JSON.stringify(page).slice(0, 150)}`)
+                }
+                if (!page.length) break
                 for (const m of page) {
                     // embeds também contam (caso o relatório venha como embed)
                     const emb = (m.embeds ?? [])
@@ -246,7 +251,6 @@ export default plugin({
 
                 for (const p of cmd.participants) {
                     const isCand = p.score >= MIN_SCORE
-                    const isVip = vip.get(p.nick) ?? false
                     if (!isCand) {
                         rows.push({ p, approved: false, inCdp: false, vip: false })
                         continue
@@ -257,6 +261,7 @@ export default plugin({
                     }
 
                     let inCdp = false
+                    const isVip = vip.get(p.nick) ?? false
                     const r = RANKS[rankIndex(p.tag)]
                     const needsCheck = r.d !== undefined // IN e Cadete não têm dias
                     if (needsCheck) {
@@ -275,6 +280,7 @@ export default plugin({
                             }
                             if (!found) {
                                 warns.push(`${p.nick}: não achei promoção em promoções nem em revogações — tratei como FORA de CDP. Confira manualmente.`)
+                                warns.push(`[diag] promoções: ${promo.length} msgs lidas; ${mentionInfo(promo, nick)}. revogações: ${revoke?.length ?? 'não lidas'}.`)
                             } else {
                                 if (found.to && found.to !== p.tag) {
                                     warns.push(`${p.nick}: em promoções consta [${found.to}], mas você informou [${p.tag}].`)
@@ -326,4 +332,3 @@ export default plugin({
         )
     },
 })
-                  
