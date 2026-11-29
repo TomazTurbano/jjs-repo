@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "ibnaltayyib.rec",
+	"name": "Relatório de Alistamento",
+	"description": "/rec aux:nome obs:texto [CI] nick 7 — verifica exílios e gera o relatório de alistamento (só você vê).",
+	"author": "ibnaltayyib <1568691122522296420>",
+	"version": "1.0.0",
+	"icon": "ChatIcon",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
