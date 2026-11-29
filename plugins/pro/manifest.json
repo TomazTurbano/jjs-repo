@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "ibnaltayyib.pro",
+	"name": "Relatório de Promoção",
+	"description": "/pro aux:nome cdp:sim obs:texto [TSGT-T] nick 3 [SSGT-T] nick 7 — verifica aprovação, CDP e VIP e gera o relatório de promoção (só você vê).",
+	"author": "ibnaltayyib <1568691122522296420>",
+	"version": "1.0.0",
+	"icon": "ChatIcon",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
