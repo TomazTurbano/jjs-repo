@@ -407,21 +407,16 @@ export default plugin({
             }
         }
 
-        cleanup(
-            getModules(withProps<{ sendMessage: Any }>('sendMessage', 'receiveMessage'), (Actions: Any) => {
-                MessageActions = Actions
-                cleanup(
-                    instead(Actions, 'sendMessage', (args: Any[], original: Any) => {
-                        const [canal, mensagem, ...rest] = args
-                        const conteudo: unknown = mensagem?.content
-                        if (typeof conteudo !== 'string' || !/^\s*\/pro(\s|$)/i.test(conteudo)) {
-                            return original(canal, mensagem, ...rest)
-                        }
-                        void executar(canal, conteudo)
-                        return Promise.resolve()
-                    }),
-                )
-            }),
-        )
-    },
-})
+        // ── /ver nick_do_roblox: mostra o que o Bloxlink devolve (para conferência manual) ──
+        async function describeUser(id: string): Promise<string> {
+            let username = ''
+            let nick = ''
+            let inGuild = !!(await Members())?.getMember?.(GUILD_ID, id)
+            try {
+                const p = await dget(`/users/${id}/profile`, { with_mutual_guilds: false, guild_id: GUILD_ID })
+                username = p?.user?.username ?? ''
+                nick = p?.guild_member?.nick ?? ''
+                if (p?.guild_member) inGuild = true
+            } catch {}
+            return `<@${id}> • \`${id}\`${username ? ` • usuário: ${username}` : ''}${nick ? ` • apelido: ${nick}` : ''} • ${inGuild ? '✅ está no servidor' : '❌ NÃO está no servidor'}`
+  
