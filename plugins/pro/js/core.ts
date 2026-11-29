@@ -155,11 +155,13 @@ export interface Promo {
     date: number
 }
 
-/** `messages` vem da mais nova para a mais antiga. Acha a promoção mais recente do nick. */
+const ARROW = '(?:[→➔➜➝➞⟶]|-+>|=+>)'
+
+/** `messages` vem da mais nova para a mais antiga. Acha a última vez que o nick foi APROVADO. */
 export function findPromotion(messages: Msg[], nick: string): Promo | null {
     const n = esc(nick)
     const word = new RegExp(`(?<![\\w])${n}(?![\\w])`, 'i')
-    const arrow = new RegExp(`\\[([A-Za-z-]+)\\]\\s*(?:→|->|➜|=>)\\s*\\[([A-Za-z-]+)\\]\\s*${n}(?![\\w])`, 'i')
+    const arrow = new RegExp(`\\[([A-Za-z-]+)\\]\\s*${ARROW}\\s*\\[([A-Za-z-]+)\\][^\\n]*?(?<![\\w])${n}(?![\\w])`, 'i')
     for (const msg of messages) {
         const sec = msg.content.match(/Aprovados[:*\s]*([\s\S]*?)(?=Tipo de treinamento|─{3,}|$)/i)
         if (!sec || !word.test(sec[1])) continue
@@ -171,6 +173,16 @@ export function findPromotion(messages: Msg[], nick: string): Promo | null {
         }
     }
     return null
+}
+
+/** Diagnóstico: quantas mensagens citam o nick e um trecho da primeira. */
+export function mentionInfo(messages: Msg[], nick: string): string {
+    const word = new RegExp(`(?<![\\w])${esc(nick)}(?![\\w])`, 'i')
+    const hits = messages.filter(m => word.test(m.content))
+    if (!hits.length) return 'nenhuma mensagem cita o nick'
+    const c = hits[0].content
+    const i = c.search(word)
+    return `${hits.length} mensagem(ns) citam o nick; trecho: «${c.slice(Math.max(0, i - 40), i + 60).replace(/\n/g, ' ⏎ ')}»`
 }
 
 /** Procura em revogações: "Indivíduo: antigo -> novo" onde novo == nick. Devolve o nick antigo. */
