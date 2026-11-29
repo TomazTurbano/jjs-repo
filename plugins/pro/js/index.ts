@@ -1,7 +1,10 @@
 import { getModules } from '@valenced/modules/finders'
 import { withProps } from '@valenced/modules/finders/filters'
 import { instead } from '@valenced/patcher'
+import { BLOXLINK_GUILD_ID, BLOXLINK_KEY } from './secrets'
 import {
+    ALIST_CHANNEL,
+    ALIST_HISTORY,
     GUILD_ID,
     HISTORY,
     MIN_SCORE,
@@ -9,8 +12,10 @@ import {
     RANKS,
     REVOKE_CHANNEL,
     VIP_GAMEPASS,
+    alistQuota,
     buildReport,
     cdpStatus,
+    countAlistamentos,
     fmtDate,
     fmtTime,
     findOldNick,
@@ -99,10 +104,10 @@ export default plugin({
             return r?.body ?? r
         }
 
-        async function fetchChannel(channelId: string): Promise<Msg[]> {
+        async function fetchChannel(channelId: string, max = HISTORY, stopBefore?: number): Promise<Msg[]> {
             const out: Msg[] = []
             let before: string | undefined
-            while (out.length < HISTORY) {
+            while (out.length < max) {
                 let page: Any = await dget(`/channels/${channelId}/messages`, {
                     limit: 100,
                     ...(before ? { before } : {}),
@@ -121,8 +126,9 @@ export default plugin({
                 }
                 before = page[page.length - 1].id
                 if (page.length < 100) break
+                if (stopBefore !== undefined && Date.parse(page[page.length - 1].timestamp) < stopBefore) break
             }
-            return out.slice(0, HISTORY)
+            return out.slice(0, max)
         }
 
         // ── Roblox ──
@@ -154,6 +160,78 @@ export default plugin({
                 }
             } catch {}
             return null
+        }
+
+        // ── Discord da pessoa (Bloxlink, com reserva pelo apelido no servidor) ──
+        const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+        async function isInGuild(userId: string): Promise<boolean> {
+            if ((await Members())?.getMember?.(GUILD_ID, userId)) return true
+            try {
+                const p = await dget(`/users/${userId}/profile`, { with_mutual_guilds: false, guild_id: GUILD_ID })
+                return !!p?.guild_member
+            } catch {
+                return false
+            }
+        }
+
+        async function byDisplayName(nick: string): Promise<string[]> {
+            const re = new RegExp(`(?<![\\w])${escRe(nick)}(?![\\w])`, 'i')
+            const out = new Set<string>()
+            try {
+                const res = await dget(`/guilds/${GUILD_ID}/members/search`, { query: nick, limit: 10 })
+                if (Array.isArray(res)) {
+                    for (const m of res) {
+                        const dn: string = m.nick ?? m.user?.global_name ?? m.user?.username ?? ''
+                        if (re.test(dn) && m.user?.id) out.add(String(m.user.id))
+                    }
+                }
+            } catch {}
+            if (!out.size) {
+                const all: Any = (await Members())?.getMembers?.(GUILD_ID)
+                if (Array.isArray(all)) for (const m of all) if (m?.nick && re.test(m.nick)) out.add(String(m.userId))
+            }
+            return [...out]
+        }
+
+        let warnedKey = false
+        /** Contas Discord (no servidor) ligadas ao nick. Falhas técnicas viram aviso; "não achei" é silencioso. */
+        async function discordAccounts(nick: string, robloxIdNum: number | null, warns: string[]): Promise<string[]> {
+            let ids: string[] = []
+            if (!BLOXLINK_KEY || !BLOXLINK_GUILD_ID) {
+                if (!warnedKey) {
+                    warnedKey = true
+                    warns.push('Bloxlink: chave/ID do servidor não configurados (secrets.ts) — usei só o apelido no servidor.')
+                }
+            } else if (robloxIdNum !== null) {
+                try {
+                    const r = await fetch(`https://api.blox.link/v4/public/guilds/${BLOXLINK_GUILD_ID}/roblox-to-discord/${robloxIdNum}`, {
+                        headers: { Authorization: BLOXLINK_KEY },
+                    })
+                    if (r.ok) {
+                        const j: Any = await r.json()
+                        ids = Array.isArray(j?.discordIDs) ? j.discordIDs.map(String) : j?.discordID ? [String(j.discordID)] : []
+                    } else if (r.status !== 404) {
+                        warns.push(`Bloxlink: erro HTTP ${r.status} ao consultar "${nick}".`)
+                    }
+                } catch (e) {
+                    warns.push(`Bloxlink: falha ao consultar "${nick}" (${String(e)}).`)
+                }
+            }
+            const present: string[] = []
+            for (const id of ids) if (await isInGuild(id)) present.push(id)
+            return present.length ? present : byDisplayName(nick)
+        }
+
+        // alistamentos lidos uma vez só (cobrindo a promoção mais antiga necessária)
+        let alist: Msg[] | null = null
+        let alistFrom = Number.POSITIVE_INFINITY
+        async function alistMessages(since: number): Promise<Msg[]> {
+            if (!alist || since < alistFrom) {
+                alist = await fetchChannel(ALIST_CHANNEL, ALIST_HISTORY, since - 86_400_000)
+                alistFrom = since
+            }
+            return alist
         }
 
         // ── oficial / instrutor ──
@@ -224,6 +302,7 @@ export default plugin({
 
                 // VIP (Roblox) — só se for realmente precisar (cdp:sim já deixa todos em CDP)
                 const vip = new Map<string, boolean>()
+                const robloxIds = new Map<string, number>()
                 if (!cmd.cdp) {
                     await Promise.all(
                         candidates.map(async p => {
@@ -233,6 +312,7 @@ export default plugin({
                                     warns.push(`Roblox: usuário "${p.nick}" não encontrado — tratei como sem VIP.`)
                                     return vip.set(p.nick, false)
                                 }
+                                robloxIds.set(p.nick, id)
                                 const own = await ownsVip(id)
                                 if (own === null) warns.push(`Roblox: não consegui ver o inventário de "${p.nick}" (privado?) — tratei como sem VIP.`)
                                 vip.set(p.nick, own === true)
@@ -287,6 +367,19 @@ export default plugin({
                                 }
                                 const st = cdpStatus(p.tag, isVip, found.date, now)
                                 inCdp = st.inCdp
+                                // 2º critério (Graduados): alistamentos desde a promoção >= cota
+                                const quota = inCdp ? null : alistQuota(p.tag, isVip)
+                                if (quota !== null) {
+                                    try {
+                                        const accounts = await discordAccounts(p.nick, robloxIds.get(p.nick) ?? null, warns)
+                                        if (accounts.length) {
+                                            const n = countAlistamentos(await alistMessages(found.date), accounts, found.date)
+                                            if (n < quota) inCdp = true
+                                        }
+                                    } catch (e) {
+                                        log(`alistamentos de ${p.nick}: ${String(e)}`) // sem Discord/leitura: segue como cumprido
+                                    }
+                                }
                                 if (st.inCdp && st.endsAt) {
                                     warns.push(`${p.nick}: em CDP até ${fmtDate(st.endsAt)} às ${fmtTime(st.endsAt)}${isVip ? ' (VIP)' : ''}.`)
                                 }
