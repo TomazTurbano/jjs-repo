@@ -287,7 +287,7 @@ export function buildReport(c: ReportCtx): string {
         : ['Ninguém.']
 
     const tipo = uniq(c.rows.map(r => RANKS[rankIndex(r.p.tag)].train).filter(Boolean) as string[])
-    const antiga = approved.length ? uniq(approved.map(r => `[${r.p.tag}]`)).join(', ') + '.' : 'n/a.'
+    const antiga = uniq(c.rows.map(r => `[${r.p.tag}]`)).join(', ') + '.' // todos os participantes
     const nova = approved.length ? uniq(approved.map(r => `[${r.newTag}]`)).join(', ') + '.' : 'n/a.'
 
     const out: string[] = [
