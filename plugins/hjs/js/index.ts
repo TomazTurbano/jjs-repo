@@ -7,7 +7,7 @@ import { porExtenso, MAX, type Lang } from './numbers'
  * /hjs inicio:0 fim:5 idioma:pt-br sufixo:" !" maiusculas:sim
  *
  * Igual ao /jjs, mas LETRA POR LETRA: "zero" vira "z", "e", "r", "o" (uma mensagem por letra).
- * Espaços e hifens não são enviados. O sufixo (se houver) vai junto da última letra de cada número.
+ * Espaços e hifens não são enviados (nem no sufixo). O sufixo (se houver) também vai caractere por caractere, logo após a última letra de cada número.
  * Não há API de slash commands no Revenge Next, então o plugin intercepta o
  * envio de mensagens (MessageActions.sendMessage): se o texto começa com "/hjs",
  * a mensagem NÃO é enviada e, no lugar, as letras são enviadas uma a uma.
@@ -76,7 +76,7 @@ export default plugin({
                 let texto = porExtenso(n, idioma)
                 if (caps) texto = texto.toLocaleUpperCase(idioma === 'pt-br' ? 'pt-BR' : idioma)
                 const letras = Array.from(texto).filter(c => /[\p{L}\p{N}]/u.test(c))
-                letras.forEach((c, k) => fila.push(k === letras.length - 1 ? c + sufixo : c))
+                fila.push(...letras, ...Array.from(sufixo).filter(c => /\S/.test(c))) // sufixo também letra por letra
             }
 
             rodando = true
