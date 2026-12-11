@@ -15,7 +15,7 @@ import { porExtenso, MAX, type Lang } from './numbers'
 
 type SendMessage = (channelId: string, message: any, ...rest: any[]) => any
 
-const MIN_INTERVALO = 1000 // ms (abaixo disso o Discord aplica rate limit)
+const MIN_INTERVALO = 10 // ms (abaixo disso o Discord aplica rate limit)
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 const COM = 'áàâãäéèêëíìîïóòôõöúùûüç'
